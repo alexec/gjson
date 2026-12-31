@@ -2487,11 +2487,14 @@ func GetManyBytes(json []byte, path ...string) []Result {
 	return res
 }
 
+// maxValidationDepth matches the nesting limit in encoding/json.
+const maxValidationDepth = 10000
+
 func validpayload(data []byte, i int) (outi int, ok bool) {
 	for ; i < len(data); i++ {
 		switch data[i] {
 		default:
-			i, ok = validany(data, i)
+			i, ok = validany(data, i, 0)
 			if !ok {
 				return i, false
 			}
@@ -2510,7 +2513,7 @@ func validpayload(data []byte, i int) (outi int, ok bool) {
 	}
 	return i, false
 }
-func validany(data []byte, i int) (outi int, ok bool) {
+func validany(data []byte, i, depth int) (outi int, ok bool) {
 	for ; i < len(data); i++ {
 		switch data[i] {
 		default:
@@ -2518,9 +2521,15 @@ func validany(data []byte, i int) (outi int, ok bool) {
 		case ' ', '\t', '\n', '\r':
 			continue
 		case '{':
-			return validobject(data, i+1)
+			if depth >= maxValidationDepth {
+				return i, false
+			}
+			return validobject(data, i+1, depth+1)
 		case '[':
-			return validarray(data, i+1)
+			if depth >= maxValidationDepth {
+				return i, false
+			}
+			return validarray(data, i+1, depth+1)
 		case '"':
 			return validstring(data, i+1)
 		case '-', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
@@ -2535,7 +2544,7 @@ func validany(data []byte, i int) (outi int, ok bool) {
 	}
 	return i, false
 }
-func validobject(data []byte, i int) (outi int, ok bool) {
+func validobject(data []byte, i, depth int) (outi int, ok bool) {
 	for ; i < len(data); i++ {
 		switch data[i] {
 		default:
@@ -2552,7 +2561,7 @@ func validobject(data []byte, i int) (outi int, ok bool) {
 			if i, ok = validcolon(data, i); !ok {
 				return i, false
 			}
-			if i, ok = validany(data, i); !ok {
+			if i, ok = validany(data, i, depth); !ok {
 				return i, false
 			}
 			if i, ok = validcomma(data, i, '}'); !ok {
@@ -2605,12 +2614,12 @@ func validcomma(data []byte, i int, end byte) (outi int, ok bool) {
 	}
 	return i, false
 }
-func validarray(data []byte, i int) (outi int, ok bool) {
+func validarray(data []byte, i, depth int) (outi int, ok bool) {
 	for ; i < len(data); i++ {
 		switch data[i] {
 		default:
 			for ; i < len(data); i++ {
-				if i, ok = validany(data, i); !ok {
+				if i, ok = validany(data, i, depth); !ok {
 					return i, false
 				}
 				if i, ok = validcomma(data, i, ']'); !ok {
@@ -2758,7 +2767,8 @@ func validnull(data []byte, i int) (outi int, ok bool) {
 	return i, false
 }
 
-// Valid returns true if the input is valid json.
+// Valid returns true if the input is valid JSON and has at most 10,000
+// nested arrays and objects.
 //
 //	if !gjson.Valid(json) {
 //		return errors.New("invalid json")
@@ -2769,7 +2779,8 @@ func Valid(json string) bool {
 	return ok
 }
 
-// ValidBytes returns true if the input is valid json.
+// ValidBytes returns true if the input is valid JSON and has at most 10,000
+// nested arrays and objects.
 //
 //	if !gjson.Valid(json) {
 //		return errors.New("invalid json")
