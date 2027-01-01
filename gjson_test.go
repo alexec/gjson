@@ -1065,6 +1065,33 @@ func testvalid(t *testing.T, json string, expect bool) {
 	}
 }
 
+func TestValidNestingLimit(t *testing.T) {
+	tests := []struct {
+		name, open, close string
+		count             int
+	}{
+		{"arrays", "[", "]", 10000},
+		{"objects", `{"a":`, "}", 10000},
+		{"mixed", `[{"a":`, "}]", 5000},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			open := strings.Repeat(tt.open, tt.count)
+			close := strings.Repeat(tt.close, tt.count)
+
+			atLimit := open + "null" + close
+			if !Valid(atLimit) || !ValidBytes([]byte(atLimit)) {
+				t.Fatal("expected both validators to accept JSON at the nesting limit")
+			}
+
+			overLimit := open + tt.open + "null" + tt.close + close
+			if Valid(overLimit) || ValidBytes([]byte(overLimit)) {
+				t.Fatal("expected both validators to reject JSON above the nesting limit")
+			}
+		})
+	}
+}
+
 func TestValidBasic(t *testing.T) {
 	testvalid(t, "0", true)
 	testvalid(t, "00", false)
